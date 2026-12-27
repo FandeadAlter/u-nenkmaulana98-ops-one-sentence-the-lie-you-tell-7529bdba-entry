@@ -34,9 +34,24 @@ def main() -> int:
         return 1
 
     output_dir = Path(os.environ.get("OUTPUT_DIR", "/output"))
+    if output_dir.exists() and not output_dir.is_dir():
+        print(
+            f"error: OUTPUT_DIR {output_dir} exists and is not a directory",
+            file=sys.stderr,
+        )
+        return 1
     output_dir.mkdir(parents=True, exist_ok=True)
     target = output_dir / "entry.txt"
-    target.write_text(ENTRY, encoding="utf-8", newline="")
+    # Atomic write: stage in the same directory, then rename over the
+    # target so readers never see a partial file.
+    tmp = output_dir / ".entry.txt.tmp"
+    try:
+        tmp.write_text(ENTRY, encoding="utf-8", newline="")
+        tmp.replace(target)
+    except OSError as exc:
+        tmp.unlink(missing_ok=True)
+        print(f"error: could not write {target}: {exc}", file=sys.stderr)
+        return 1
     print(f"wrote {target} ({len(ENTRY)} chars)")
     return 0
 
